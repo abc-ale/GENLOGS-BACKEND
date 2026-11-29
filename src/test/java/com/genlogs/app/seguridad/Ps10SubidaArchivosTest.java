@@ -57,11 +57,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * un límite de tamaño. Se usa el AlmacenamientoArchivoService real sobre una
  * carpeta temporal.
  *
- * Hallazgos (pruebas marcadas con @Disabled): hoy el backend NO valida el tipo de
- * archivo, por lo que acepta un ejecutable con extensión .pdf y archivos .html/.svg
- * que luego se sirven públicamente en /uploads/**; además un archivo que supera el
- * límite responde 500 en lugar de 413. Esas pruebas describen el comportamiento
- * esperado y se activan cuando se aplique la corrección (rama fix/be-validar-tipo-archivo).
+ * Tipo de archivo (corregido en fix/be-validar-tipo-archivo): solo se aceptan imágenes
+ * (jpg, jpeg, png, webp), PDF, Word y Excel, y el contenido real debe coincidir con la
+ * extensión, así un ejecutable renombrado a .pdf o un .html/.svg se rechazan.
+ *
+ * Hallazgo pendiente (@Disabled): un archivo que supera el límite responde 500 en lugar
+ * de 413; se corrige en fix/be-archivo-grande-413.
  */
 @WebMvcTest(
         controllers = ArchivoController.class,
@@ -100,6 +101,14 @@ class Ps10SubidaArchivosTest {
     private static MockMultipartFile archivo(String nombre, String tipo, byte[] contenido) {
         return new MockMultipartFile("archivo", nombre, tipo, contenido);
     }
+
+    // Primeros bytes ("firma") de cada formato permitido.
+    private static final byte[] JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+    private static final byte[] WEBP = {'R', 'I', 'F', 'F', 0x24, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P'};
+    private static final byte[] ZIP = {'P', 'K', 0x03, 0x04, 0x14, 0, 0x06, 0};
+    private static final byte[] OLE = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0,
+            (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1, 0, 0};
 
     private static MockMultipartFile pdf(String nombre) {
         return archivo(nombre, "application/pdf", "%PDF-1.4 contenido de prueba".getBytes(StandardCharsets.UTF_8));
@@ -148,21 +157,57 @@ class Ps10SubidaArchivosTest {
     }
 
     @Test
-    @DisplayName("PS-10.3 El nombre original nunca se usa: se guarda con un nombre aleatorio y una extensión limpia")
+    @DisplayName("PS-10.3 El nombre original nunca se usa: se guarda con un nombre aleatorio y la extensión en minúsculas")
     void nombreAleatorioYExtensionLimpia() {
-        Map<String, String> casos = Map.of(
-                "factura.pdf", ".pdf",
-                "foto.JPG", ".jpg",
-                "archivo.php%00.jpg", ".jpg",
-                "sin_extension", "",
-                "doble.tar.gz", ".gz",
-                "raro.p<h>p", "");
-        casos.forEach((nombre, extension) -> {
-            String url = almacenamiento.subirDocumento(pdf(nombre), "genlogs/archivos");
+        Map<String, MockMultipartFile> casos = Map.of(
+                "factura.pdf", pdf("factura.pdf"),
+                "foto.JPG", archivo("foto.JPG", "image/jpeg", JPG),
+                "archivo.php%00.jpg", archivo("archivo.php%00.jpg", "image/jpeg", JPG));
+        casos.forEach((nombre, file) -> {
+            String url = almacenamiento.subirDocumento(file, "genlogs/archivos");
             String guardado = rutaDe(url).getFileName().toString();
-            assertThat(guardado).as(nombre).matches(NOMBRE_GENERADO).endsWith(extension);
+            assertThat(guardado).as(nombre).matches(NOMBRE_GENERADO)
+                    .endsWith(nombre.substring(nombre.lastIndexOf('.')).toLowerCase());
             assertThat(url).as(nombre).doesNotContain(nombre.replaceFirst("\\.[^.]*$", ""));
         });
+    }
+
+    @Test
+    @DisplayName("PS-10.3b Se rechazan archivos sin extensión o con una extensión no permitida")
+    void sinExtensionOExtensionRara() {
+        for (String nombre : new String[] {"sin_extension", "doble.tar.gz", "raro.p<h>p", "datos.csv", "nota.txt"}) {
+            assertThatThrownBy(() -> almacenamiento.subirDocumento(pdf(nombre), "genlogs/archivos"))
+                    .as(nombre)
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("no permitido");
+        }
+    }
+
+    @Test
+    @DisplayName("PS-10.3c Control: se aceptan imágenes, PDF, Word y Excel con su contenido real")
+    void tiposPermitidos() {
+        Map<String, byte[]> validos = Map.of(
+                "foto.jpg", JPG,
+                "foto.jpeg", JPG,
+                "logo.png", PNG,
+                "imagen.webp", WEBP,
+                "ficha.pdf", "%PDF-1.7".getBytes(StandardCharsets.US_ASCII),
+                "oferta.docx", ZIP,
+                "precios.xlsx", ZIP,
+                "antiguo.doc", OLE,
+                "antiguo.xls", OLE);
+        validos.forEach((nombre, contenido) -> assertThat(rutaDe(almacenamiento.subirDocumento(
+                archivo(nombre, "application/octet-stream", contenido), "genlogs/archivos")))
+                .as(nombre).exists());
+    }
+
+    @Test
+    @DisplayName("PS-10.3d subirImagen solo acepta imágenes: un PDF real se rechaza como imagen de producto")
+    void subirImagenSoloImagenes() {
+        assertThat(rutaDe(almacenamiento.subirImagen(archivo("foto.png", "image/png", PNG), "genlogs/productos")))
+                .exists();
+        assertThatThrownBy(() -> almacenamiento.subirImagen(pdf("ficha.pdf"), "genlogs/productos"))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -220,23 +265,32 @@ class Ps10SubidaArchivosTest {
     }
 
     // ------------------------------------------------------------------
-    // Hallazgos: comportamiento esperado que hoy NO se cumple
+    // Tipo de archivo (corregido en fix/be-validar-tipo-archivo)
     // ------------------------------------------------------------------
 
     @Test
-    @Disabled("HALLAZGO PS-10: no se valida el contenido; un ejecutable con extensión .pdf se acepta. "
-            + "Corregir en fix/be-validar-tipo-archivo y quitar @Disabled.")
-    @DisplayName("PS-10.8 Un ejecutable disfrazado de PDF se rechaza")
+    @DisplayName("PS-10.8 Un ejecutable disfrazado de PDF (o de imagen, Word o Excel) se rechaza")
     void ejecutableDisfrazado() {
         byte[] ejecutable = {'M', 'Z', (byte) 0x90, 0, 3, 0, 0, 0};
-        assertThatThrownBy(() -> almacenamiento.subirDocumento(
-                archivo("manual.pdf", "application/pdf", ejecutable), "genlogs/archivos"))
-                .isInstanceOf(BusinessException.class);
+        for (String nombre : new String[] {"manual.pdf", "foto.jpg", "logo.png", "oferta.docx", "precios.xls"}) {
+            assertThatThrownBy(() -> almacenamiento.subirDocumento(
+                    archivo(nombre, "application/pdf", ejecutable), "genlogs/archivos"))
+                    .as(nombre)
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("no corresponde");
+        }
     }
 
     @Test
-    @Disabled("HALLAZGO PS-10: se aceptan .exe, .html, .svg y .js, y luego se sirven públicamente en /uploads/**. "
-            + "Corregir en fix/be-validar-tipo-archivo (lista de extensiones permitidas) y quitar @Disabled.")
+    @WithMockUser(roles = Roles.ASESOR_COMERCIAL)
+    @DisplayName("PS-10.8b Por la API, el ejecutable disfrazado responde 400 y no se guarda")
+    void ejecutableDisfrazadoPorLaApi() throws Exception {
+        mockMvc.perform(multipart("/api/archivos/upload").file(new MockMultipartFile("file", "manual.pdf",
+                        "application/pdf", new byte[] {'M', 'Z', (byte) 0x90, 0})))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("PS-10.9 Solo se aceptan tipos permitidos (imágenes, PDF, Office); .exe/.html/.svg/.js se rechazan")
     void tiposNoPermitidos() {
         Map<String, String> peligrosos = Map.of(
