@@ -80,7 +80,7 @@ class Ps03TokenAlteradoTest {
 
     @BeforeEach
     void preparar() {
-        when(userDetailsService.loadUserByUsername("asesor1")).thenReturn(usuario("asesor1", "ASESOR COMERCIAL"));
+        when(userDetailsService.loadUserByUsername("asesor1")).thenReturn(usuario("asesor1", "ASESOR_COMERCIAL"));
         when(userDetailsService.loadUserByUsername("admin")).thenReturn(usuario("admin", "ADMINISTRADOR"));
     }
 
@@ -101,7 +101,7 @@ class Ps03TokenAlteradoTest {
     @Test
     @DisplayName("PS-03.0 Control: un token válido del servidor sí da acceso (200)")
     void tokenValido() throws Exception {
-        String token = jwtUtil.generarToken(usuario("asesor1", "ASESOR COMERCIAL"));
+        String token = jwtUtil.generarToken(usuario("asesor1", "ASESOR_COMERCIAL"));
 
         mockMvc.perform(get(RUTA).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
@@ -111,7 +111,7 @@ class Ps03TokenAlteradoTest {
     @Test
     @DisplayName("PS-03.1 Contenido modificado: se cambia el usuario a 'admin' sin volver a firmar")
     void contenidoModificado() throws Exception {
-        String[] partes = jwtUtil.generarToken(usuario("asesor1", "ASESOR COMERCIAL")).split("\\.");
+        String[] partes = jwtUtil.generarToken(usuario("asesor1", "ASESOR_COMERCIAL")).split("\\.");
         String payloadAlterado = b64(decodificar(partes[1]).replace("\"asesor1\"", "\"admin\""));
 
         rechazado(partes[0] + "." + payloadAlterado + "." + partes[2]);
@@ -120,7 +120,7 @@ class Ps03TokenAlteradoTest {
     @Test
     @DisplayName("PS-03.2 Firma alterada: se cambia un carácter de la firma")
     void firmaAlterada() throws Exception {
-        String token = jwtUtil.generarToken(usuario("asesor1", "ASESOR COMERCIAL"));
+        String token = jwtUtil.generarToken(usuario("asesor1", "ASESOR_COMERCIAL"));
         int i = token.lastIndexOf('.') + 5;
         char reemplazo = token.charAt(i) == 'A' ? 'B' : 'A';
 
@@ -169,6 +169,6 @@ class Ps03TokenAlteradoTest {
         when(userDetailsService.loadUserByUsername("eliminado"))
                 .thenThrow(new UsernameNotFoundException("Usuario no encontrado: eliminado"));
 
-        rechazado(jwtUtil.generarToken(usuario("eliminado", "ASESOR COMERCIAL")));
+        rechazado(jwtUtil.generarToken(usuario("eliminado", "ASESOR_COMERCIAL")));
     }
 }
