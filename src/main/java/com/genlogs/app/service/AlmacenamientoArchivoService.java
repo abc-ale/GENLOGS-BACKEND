@@ -2,10 +2,12 @@ package com.genlogs.app.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -42,12 +44,77 @@ public class AlmacenamientoArchivoService {
         return raiz;
     }
 
+    /** Solo imágenes: jpg, jpeg, png o webp. */
     public String subirImagen(MultipartFile archivo, String carpeta) {
+        validarTipo(archivo, EXTENSIONES_IMAGEN);
         return guardar(archivo, carpeta);
     }
 
+    /** Imágenes, PDF, Word (doc, docx) o Excel (xls, xlsx). */
     public String subirDocumento(MultipartFile archivo, String carpeta) {
+        validarTipo(archivo, EXTENSIONES_DOCUMENTO);
         return guardar(archivo, carpeta);
+    }
+
+    // ----- Validación del tipo de archivo (PS-10) -----
+
+    private static final Set<String> EXTENSIONES_IMAGEN = Set.of("jpg", "jpeg", "png", "webp");
+    private static final Set<String> EXTENSIONES_DOCUMENTO =
+            Set.of("jpg", "jpeg", "png", "webp", "pdf", "doc", "docx", "xls", "xlsx");
+
+    private static final byte[] FIRMA_JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+    private static final byte[] FIRMA_PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    private static final byte[] FIRMA_PDF = {'%', 'P', 'D', 'F', '-'};
+    /** docx y xlsx son archivos ZIP. */
+    private static final byte[] FIRMA_ZIP = {'P', 'K', 0x03, 0x04};
+    /** doc y xls antiguos (formato OLE de Office). */
+    private static final byte[] FIRMA_OLE = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0,
+            (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
+
+    /**
+     * Acepta el archivo solo si su extensión está permitida y su contenido real
+     * corresponde a esa extensión (así un .exe renombrado a .pdf no pasa).
+     */
+    private void validarTipo(MultipartFile archivo, Set<String> permitidas) {
+        if (archivo == null || archivo.isEmpty()) {
+            throw new BusinessException("El archivo está vacío");
+        }
+        String ext = extension(archivo.getOriginalFilename()).replace(".", "");
+        if (!permitidas.contains(ext)) {
+            throw new BusinessException("Tipo de archivo no permitido. Solo se aceptan: "
+                    + String.join(", ", permitidas.stream().sorted().toList()) + ".");
+        }
+        byte[] inicio = leerInicio(archivo);
+        boolean coincide = switch (ext) {
+            case "jpg", "jpeg" -> empiezaCon(inicio, FIRMA_JPG);
+            case "png" -> empiezaCon(inicio, FIRMA_PNG);
+            case "webp" -> inicio.length >= 12
+                    && new String(inicio, 0, 4, StandardCharsets.US_ASCII).equals("RIFF")
+                    && new String(inicio, 8, 4, StandardCharsets.US_ASCII).equals("WEBP");
+            case "pdf" -> empiezaCon(inicio, FIRMA_PDF);
+            case "docx", "xlsx" -> empiezaCon(inicio, FIRMA_ZIP);
+            case "doc", "xls" -> empiezaCon(inicio, FIRMA_OLE);
+            default -> false;
+        };
+        if (!coincide) {
+            throw new BusinessException("El contenido del archivo no corresponde a un ." + ext + " válido.");
+        }
+    }
+
+    private static byte[] leerInicio(MultipartFile archivo) {
+        try (InputStream in = archivo.getInputStream()) {
+            return in.readNBytes(12);
+        } catch (IOException e) {
+            throw new BusinessException("No se pudo leer el archivo");
+        }
+    }
+
+    private static boolean empiezaCon(byte[] datos, byte[] firma) {
+        if (datos.length < firma.length) return false;
+        for (int i = 0; i < firma.length; i++) {
+            if (datos[i] != firma[i]) return false;
+        }
+        return true;
     }
 
     /** Elimina el archivo al que apunta la URL guardada en la BD (si existe). */
