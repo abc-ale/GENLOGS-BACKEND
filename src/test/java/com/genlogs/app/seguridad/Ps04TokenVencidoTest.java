@@ -79,7 +79,7 @@ class Ps04TokenVencidoTest {
     @BeforeEach
     void preparar() {
         UserDetails asesor = User.builder().username("asesor1").password("$2a$10$hashDePrueba")
-                .roles("ASESOR COMERCIAL").build();
+                .roles("ASESOR_COMERCIAL").build();
         when(userDetailsService.loadUserByUsername("asesor1")).thenReturn(asesor);
     }
 
@@ -114,7 +114,7 @@ class Ps04TokenVencidoTest {
     @DisplayName("PS-04.0 Control: un token recién emitido da acceso (200)")
     void tokenVigente() throws Exception {
         aceptado(jwtUtil.generarToken(User.builder().username("asesor1")
-                .password("$2a$10$hashDePrueba").roles("ASESOR COMERCIAL").build()));
+                .password("$2a$10$hashDePrueba").roles("ASESOR_COMERCIAL").build()));
     }
 
     @Test
@@ -154,7 +154,7 @@ class Ps04TokenVencidoTest {
     @DisplayName("PS-04.5 La sesión que emite el login dura 24 horas")
     void duracionDeLaSesion() {
         String token = jwtUtil.generarToken(User.builder().username("asesor1")
-                .password("$2a$10$hashDePrueba").roles("ASESOR COMERCIAL").build());
+                .password("$2a$10$hashDePrueba").roles("ASESOR_COMERCIAL").build());
 
         Claims claims = Jwts.parser().verifyWith(claveServidor()).build()
                 .parseSignedClaims(token).getPayload();
