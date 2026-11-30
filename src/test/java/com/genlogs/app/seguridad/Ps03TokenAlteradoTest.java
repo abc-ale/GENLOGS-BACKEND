@@ -46,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * del servidor y sin modificaciones. Un token con el contenido cambiado, con la
  * firma alterada, firmado con otra clave, sin firma ("alg": "none"), mal formado,
  * de recuperación de contraseña o de un usuario que ya no existe se rechaza
- * (403) sin ejecutar la lógica del negocio ni provocar un error 500.
+ * (401) sin ejecutar la lógica del negocio ni provocar un error 500.
  *
  * Se usa el JwtUtil real con una clave de prueba; solo se simulan la carga
  * del usuario y los servicios, para no depender de Supabase.
@@ -86,7 +86,7 @@ class Ps03TokenAlteradoTest {
 
     private void rechazado(String token) throws Exception {
         mockMvc.perform(get(RUTA).header("Authorization", "Bearer " + token))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(cotizacionService, cotizacionDocumentoService);
     }
 

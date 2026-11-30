@@ -3,10 +3,12 @@ package com.genlogs.app.config;
 import com.genlogs.app.security.CustomUserDetailsService;
 import com.genlogs.app.security.JwtAuthenticationFilter;
 import com.genlogs.app.security.Roles;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -18,6 +20,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 
 @Configuration
 @EnableWebSecurity
@@ -51,6 +57,16 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource))
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // 401 = no hay sesión válida (sin token, token inválido o vencido): el frontend cierra
+            //       la sesión y lleva al login (axiosClient.ts).
+            // 403 = hay sesión, pero el rol no tiene permiso: el frontend NO cierra la sesión.
+            .exceptionHandling(errores -> errores
+                .authenticationEntryPoint((request, response, ex) -> responderJson(response,
+                        HttpServletResponse.SC_UNAUTHORIZED,
+                        "Tu sesión no es válida o venció. Inicia sesión nuevamente."))
+                .accessDeniedHandler((request, response, ex) -> responderJson(response,
+                        HttpServletResponse.SC_FORBIDDEN,
+                        "No tienes permiso para realizar esta acción.")))
             .authorizeHttpRequests(auth -> {
                 auth
                     .requestMatchers("/error").permitAll()
@@ -107,6 +123,15 @@ public class SecurityConfig {
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    /** Mismo formato JSON que GlobalExceptionHandler (el frontend lee "message"). */
+    private static void responderJson(HttpServletResponse response, int estado, String mensaje) throws IOException {
+        response.setStatus(estado);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"timestamp\":\"" + LocalDateTime.now() + "\",\"status\":" + estado
+                + ",\"error\":\"" + mensaje + "\",\"message\":\"" + mensaje + "\"}");
     }
 
     /** Restringe POST, PUT, PATCH y DELETE de las rutas a los roles indicados. */
