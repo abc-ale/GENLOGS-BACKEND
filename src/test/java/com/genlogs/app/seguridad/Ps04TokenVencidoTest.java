@@ -100,7 +100,7 @@ class Ps04TokenVencidoTest {
 
     private void rechazado(String token) throws Exception {
         mockMvc.perform(get(RUTA).header("Authorization", "Bearer " + token))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(cotizacionService, cotizacionDocumentoService);
     }
 
@@ -118,13 +118,13 @@ class Ps04TokenVencidoTest {
     }
 
     @Test
-    @DisplayName("PS-04.1 Token de una sesión de ayer (venció hace 1 hora): 403")
+    @DisplayName("PS-04.1 Token de una sesión de ayer (venció hace 1 hora): 401")
     void tokenVencidoHaceUnaHora() throws Exception {
         rechazado(tokenFirmado(DURACION_SESION_MS + 3_600_000L, -3_600_000L));
     }
 
     @Test
-    @DisplayName("PS-04.2 Token que venció hace 2 segundos: 403 (no hay margen de tolerancia)")
+    @DisplayName("PS-04.2 Token que venció hace 2 segundos: 401 (no hay margen de tolerancia)")
     void tokenRecienVencido() throws Exception {
         rechazado(tokenFirmado(DURACION_SESION_MS, -2_000L));
     }
@@ -136,7 +136,7 @@ class Ps04TokenVencidoTest {
     }
 
     @Test
-    @DisplayName("PS-04.4 Token vencido al que se le cambia la fecha de expiración sin volver a firmar: 403")
+    @DisplayName("PS-04.4 Token vencido al que se le cambia la fecha de expiración sin volver a firmar: 401")
     void fechaDeExpiracionAlterada() throws Exception {
         String[] partes = tokenFirmado(DURACION_SESION_MS + 3_600_000L, -3_600_000L).split("\\.");
         String payload = new String(Base64.getUrlDecoder().decode(partes[1]), StandardCharsets.UTF_8);

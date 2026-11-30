@@ -241,11 +241,11 @@ class Ps10SubidaArchivosTest {
     }
 
     @Test
-    @DisplayName("PS-10.7 Sin sesión no se puede subir archivos (403)")
+    @DisplayName("PS-10.7 Sin sesión no se puede subir archivos (401)")
     void sinSesionNoSube() throws Exception {
         mockMvc.perform(multipart("/api/archivos/upload").file(new MockMultipartFile("file", "doc.pdf",
                         "application/pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
