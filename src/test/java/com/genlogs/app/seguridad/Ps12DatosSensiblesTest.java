@@ -31,6 +31,13 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import com.genlogs.app.exception.GlobalExceptionHandler;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -40,6 +47,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -48,8 +56,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -254,5 +264,64 @@ class Ps12DatosSensiblesTest {
 
         List<String> gitignore = Files.readAllLines(Path.of(".gitignore"), StandardCharsets.UTF_8);
         assertThat(gitignore).as(".gitignore").anyMatch(l -> l.trim().equals(".env"));
+    }
+
+    // ------------------------------------------------------------------
+    // 5. Los errores no muestran detalles internos (fix/be-errores-sin-detalle-interno)
+    // ------------------------------------------------------------------
+
+    /** Controlador de prueba que provoca errores como los que podría dar el sistema real. */
+    @RestController
+    static class ErroresDePrueba {
+        @GetMapping("/falla-interna")
+        String fallaInterna() {
+            throw new IllegalStateException("org.postgresql.util.PSQLException: ERROR: column \"password_hash\" "
+                    + "of relation \"usuario\" does not exist at /app/BOOT-INF/classes/UsuarioService.java:57");
+        }
+
+        @GetMapping("/item/{id}")
+        String item(@PathVariable Long id) {
+            return "ok " + id;
+        }
+
+        @PostMapping("/datos")
+        String datos(@RequestBody Map<String, Object> cuerpo) {
+            return "ok";
+        }
+    }
+
+    private MockMvc mvcConManejadorDeErrores() {
+        return MockMvcBuilders.standaloneSetup(new ErroresDePrueba())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    @Test
+    @DisplayName("PS-12.8 Un error 500 no muestra el mensaje interno: solo un aviso y un código de referencia")
+    void error500SinDetalleInterno() throws Exception {
+        String json = mvcConManejadorDeErrores().perform(get("/falla-interna"))
+                .andExpect(status().isInternalServerError())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(json).contains("Ocurrió un error inesperado")
+                .containsPattern("código [0-9A-F]{8}")
+                .doesNotContain("PSQLException", "password_hash", "relation", "/app/", "BOOT-INF",
+                        "IllegalStateException", ".java");
+    }
+
+    @Test
+    @DisplayName("PS-12.9 Errores de la solicitud responden 4xx con un mensaje genérico, no 500")
+    void erroresDeLaSolicitudSon4xx() throws Exception {
+        MockMvc mvc = mvcConManejadorDeErrores();
+
+        mvc.perform(get("/item/abc")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("El valor del parámetro 'id' no es válido."));
+        mvc.perform(post("/datos").contentType(MediaType.APPLICATION_JSON).content("{ esto no es json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Los datos enviados no tienen un formato válido."));
+        mvc.perform(get("/ruta-que-no-existe")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("El recurso solicitado no existe."));
+        mvc.perform(delete("/item/1")).andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.message").value("La operación no está permitida en esta ruta."));
     }
 }

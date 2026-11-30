@@ -30,6 +30,7 @@ import com.genlogs.app.dto.EnviarCotizacionRequest;
 import com.genlogs.app.dto.EnvioCotizacionResponse;
 import com.genlogs.app.dto.PaginaResponse;
 import com.genlogs.app.dto.SeguimientoCotizacionResponse;
+import com.genlogs.app.exception.BusinessException;
 import com.genlogs.app.service.CotizacionDocumentoService;
 import com.genlogs.app.service.CotizacionService;
 
@@ -59,7 +60,13 @@ public class CotizacionController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "fechaCotizacion") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDir) {
-        Sort sort = Sort.by(Sort.Direction.fromString(sortDir), sortBy);
+        // Se validan antes de consultar: un valor inválido responde 400 y no llega a la base.
+        Sort.Direction direccion = Sort.Direction.fromOptionalString(sortDir)
+                .orElseThrow(() -> new BusinessException("El orden debe ser ASC o DESC."));
+        if (!sortBy.matches("[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*")) {
+            throw new BusinessException("El campo de ordenamiento no es válido.");
+        }
+        Sort sort = Sort.by(direccion, sortBy);
         Pageable pageable = PageRequest.of(page, size, sort);
         return ResponseEntity.ok(cotizacionService.listar(estadoCotizacion, clienteId, moneda, pageable));
     }

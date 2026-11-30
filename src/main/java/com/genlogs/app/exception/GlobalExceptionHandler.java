@@ -2,17 +2,24 @@ package com.genlogs.app.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -61,11 +68,68 @@ public class GlobalExceptionHandler {
                 "El archivo supera el tamaño máximo permitido" + limite + ". Sube un archivo más liviano.");
     }
 
+    // ----- Errores de la solicitud (4xx): mensaje claro, sin detalles internos -----
+
+    /** Cuerpo JSON mal formado o con un tipo de dato incorrecto. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleCuerpoInvalido(HttpMessageNotReadableException ex) {
+        log.warn("Cuerpo de la solicitud no válido: {}", ex.getMessage());
+        return buildResponse(HttpStatus.BAD_REQUEST, "Los datos enviados no tienen un formato válido.");
+    }
+
+    /** Un parámetro con un tipo incorrecto, por ejemplo /api/cotizaciones/abc. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTipoDeParametro(MethodArgumentTypeMismatchException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "El valor del parámetro '" + ex.getName() + "' no es válido.");
+    }
+
+    /** Ordenamiento por un campo que no existe (sortBy). */
+    @ExceptionHandler({PropertyReferenceException.class, InvalidDataAccessApiUsageException.class})
+    public ResponseEntity<Map<String, Object>> handleOrdenamientoInvalido(Exception ex) {
+        log.warn("Consulta rechazada: {}", ex.getMessage());
+        return buildResponse(HttpStatus.BAD_REQUEST, "El campo de ordenamiento o filtro no es válido.");
+    }
+
+    /** Acceso denegado por @PreAuthorize: 403, no 500. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccesoDenegado(AccessDeniedException ex) {
+        return buildResponse(HttpStatus.FORBIDDEN, "No tienes permiso para realizar esta acción.");
+    }
+
+    /**
+     * Errores estándar de Spring MVC que ya traen su código HTTP (ruta inexistente 404,
+     * método no permitido 405, parámetro obligatorio faltante 400, tipo de contenido 415…):
+     * se respeta ese código con un mensaje genérico.
+     */
+    private ResponseEntity<Map<String, Object>> respuestaEstandar(int estado) {
+        HttpStatus resuelto = HttpStatus.resolve(estado);
+        HttpStatus status = resuelto != null ? resuelto : HttpStatus.BAD_REQUEST;
+        String mensaje = switch (status) {
+            case NOT_FOUND -> "El recurso solicitado no existe.";
+            case METHOD_NOT_ALLOWED -> "La operación no está permitida en esta ruta.";
+            case UNSUPPORTED_MEDIA_TYPE -> "El tipo de contenido enviado no es compatible.";
+            default -> "La solicitud no es válida.";
+        };
+        return buildResponse(status, mensaje);
+    }
+
+    // ----- Errores del servidor (500) -----
+
+    /**
+     * Cualquier otro error. El detalle completo (mensaje y traza) queda solo en los logs
+     * de Render con un código de referencia; al usuario no se le muestra ningún detalle
+     * interno (clases, SQL, rutas, mensajes de librerías) (PS-12).
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
-        // Antes este error se devolvía sin dejar rastro en los logs de Render.
-        log.error("Error inesperado", ex);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error inesperado: " + ex.getMessage());
+        if (ex instanceof ErrorResponse estandar && !estandar.getStatusCode().is5xxServerError()) {
+            return respuestaEstandar(estandar.getStatusCode().value());
+        }
+        String referencia = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        log.error("Error inesperado [ref {}]", referencia, ex);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Ocurrió un error inesperado. Si el problema continúa, comunícate con el administrador "
+                        + "e indica el código " + referencia + ".");
     }
 
     private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String mensaje) {
