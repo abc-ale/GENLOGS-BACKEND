@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -45,6 +46,19 @@ public class GlobalExceptionHandler {
         body.put("detalles", errores);
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    /**
+     * Archivo o petición más grande que spring.servlet.multipart.max-file-size /
+     * max-request-size (20 MB / 25 MB): 413 con un mensaje claro en lugar de 500 (PS-10.10).
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleArchivoGrande(MaxUploadSizeExceededException ex) {
+        long maximo = ex.getMaxUploadSize();
+        String limite = maximo > 0 ? " de " + (maximo / (1024 * 1024)) + " MB" : "";
+        log.warn("Archivo rechazado por superar el tamaño máximo{}", limite);
+        return buildResponse(HttpStatus.PAYLOAD_TOO_LARGE,
+                "El archivo supera el tamaño máximo permitido" + limite + ". Sube un archivo más liviano.");
     }
 
     @ExceptionHandler(Exception.class)
