@@ -13,7 +13,6 @@ import com.genlogs.app.security.JwtUtil;
 import com.genlogs.app.security.Roles;
 import com.genlogs.app.service.AlmacenamientoArchivoService;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,7 +45,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 /**
  * PS-10 · Subida de archivos maliciosos (prueba de seguridad).
@@ -61,8 +63,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * (jpg, jpeg, png, webp), PDF, Word y Excel, y el contenido real debe coincidir con la
  * extensión, así un ejecutable renombrado a .pdf o un .html/.svg se rechazan.
  *
- * Hallazgo pendiente (@Disabled): un archivo que supera el límite responde 500 en lugar
- * de 413; se corrige en fix/be-archivo-grande-413.
+ * Tamaño (corregido en fix/be-archivo-grande-413): un archivo que supera el límite
+ * responde 413 con un mensaje claro, en lugar de 500 "error inesperado".
  */
 @WebMvcTest(
         controllers = ArchivoController.class,
@@ -305,8 +307,6 @@ class Ps10SubidaArchivosTest {
     }
 
     @Test
-    @Disabled("HALLAZGO PS-10: un archivo mayor a 20 MB responde 500 'error inesperado' en lugar de 413. "
-            + "Corregir en GlobalExceptionHandler y quitar @Disabled.")
     @DisplayName("PS-10.10 Un archivo que supera el límite responde 413 con un mensaje claro")
     void archivoDemasiadoGrande() throws Exception {
         // MockMvc no aplica el límite del servidor: se simula la excepción que lanza Spring
@@ -315,7 +315,10 @@ class Ps10SubidaArchivosTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build()
                 .perform(post("/subida-grande"))
-                .andExpect(status().isPayloadTooLarge());
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.message").value(
+                        "El archivo supera el tamaño máximo permitido de 20 MB. Sube un archivo más liviano."))
+                .andExpect(jsonPath("$.message").value(not(containsString("inesperado"))));
     }
 
     @RestController
