@@ -14,6 +14,9 @@ import com.genlogs.app.security.JwtUtil;
 import com.genlogs.app.security.Roles;
 import com.genlogs.app.service.AuthService;
 import com.genlogs.app.service.MailService;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -21,6 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
@@ -38,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Date;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -286,5 +292,57 @@ class Ps11RecuperacionContrasenaTest {
 
         assertThat(passwordEncoder.matches(CLAVE_ACTUAL, usuario.getPasswordHash())).isTrue();
         verify(usuarioRepository, never()).save(any());
+    }
+
+    // ------------------------------------------------------------------
+    // 4. El enlace no queda en los logs (fix/be-enlace-recuperacion-fuera-de-logs)
+    // ------------------------------------------------------------------
+
+    /** Ejecuta el envío con el MailService real (sin Brevo configurado) y devuelve lo que se escribió en los logs. */
+    private static List<String> logsDelEnvio(boolean mostrarEnlaceEnLogs, String enlace) {
+        MailService real = new MailService();
+        ReflectionTestUtils.setField(real, "apiKey", "");
+        ReflectionTestUtils.setField(real, "fromEmail", "");
+        ReflectionTestUtils.setField(real, "fromName", "GenLogs");
+        ReflectionTestUtils.setField(real, "mostrarEnlaceEnLogs", mostrarEnlaceEnLogs);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(MailService.class);
+        ListAppender<ILoggingEvent> capturados = new ListAppender<>();
+        capturados.start();
+        logger.addAppender(capturados);
+        try {
+            real.enviarRecuperacion(CORREO, "Ana Torres", enlace);
+        } finally {
+            logger.detachAppender(capturados);
+        }
+        return capturados.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+    @Test
+    @DisplayName("PS-11.10 Si el correo no está configurado, el enlace de recuperación NO se escribe en los logs")
+    void enlaceFueraDeLosLogs() {
+        String token = jwtUtil.generarTokenReset("asesor1", usuario.getPasswordHash());
+        String enlace = "http://localhost:5173/reset-password?token=" + token;
+
+        List<String> logs = logsDelEnvio(false, enlace);
+
+        assertThat(logs).isNotEmpty().anyMatch(l -> l.contains("no se envió el correo de recuperación"));
+        assertThat(logs).noneMatch(l -> l.contains(token) || l.contains("reset-password") || l.contains(CORREO));
+    }
+
+    @Test
+    @DisplayName("PS-11.11 Control: solo con MOSTRAR_ENLACE_EN_LOGS=true (pruebas locales) se escribe el enlace")
+    void enlaceEnLogsSoloEnPruebasLocales() {
+        String enlace = "http://localhost:5173/reset-password?token=abc.def.ghi";
+
+        assertThat(logsDelEnvio(true, enlace)).anyMatch(l -> l.contains("SOLO PRUEBAS LOCALES") && l.contains(enlace));
+    }
+
+    @Test
+    @DisplayName("PS-11.12 Por defecto (y en Render) MOSTRAR_ENLACE_EN_LOGS está desactivado")
+    void desactivadoPorDefecto() throws Exception {
+        List<String> props = java.nio.file.Files.readAllLines(
+                java.nio.file.Path.of("src/main/resources/application.properties"), StandardCharsets.UTF_8);
+        assertThat(props).contains("app.mail.mostrar-enlace-en-logs=${MOSTRAR_ENLACE_EN_LOGS:false}");
     }
 }

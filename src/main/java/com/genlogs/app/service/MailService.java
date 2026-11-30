@@ -19,8 +19,9 @@ import com.genlogs.app.security.JwtUtil;
  * Envío de correos por la API HTTPS de Brevo (https://www.brevo.com).
  * Se usa HTTP en vez de SMTP porque Render bloquea los puertos SMTP en el plan gratuito.
  *
- * Si BREVO_API_KEY o MAIL_FROM_EMAIL no están configuradas, el enlace o mensaje se escribe
- * en los logs (útil para probar sin correo real).
+ * Si BREVO_API_KEY o MAIL_FROM_EMAIL no están configuradas, no se envía el correo y el enlace
+ * de recuperación NO se escribe en los logs. Para probar en local sin correo se puede activar
+ * MOSTRAR_ENLACE_EN_LOGS=true (nunca en Render).
  */
 @Service
 public class MailService {
@@ -36,6 +37,10 @@ public class MailService {
     @Value("${app.mail.from-name:GenLogs}")
     private String fromName;
 
+    /** Solo para probar en local sin correo: escribe el enlace de recuperación en los logs. */
+    @Value("${app.mail.mostrar-enlace-en-logs:false}")
+    private boolean mostrarEnlaceEnLogs;
+
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -44,8 +49,14 @@ public class MailService {
         int minutos = JwtUtil.RESET_EXPIRATION_MINUTES;
 
         if (apiKey == null || apiKey.isBlank() || fromEmail == null || fromEmail.isBlank()) {
-            log.warn("BREVO_API_KEY o MAIL_FROM_EMAIL no configuradas. Enlace de recuperación (válido {} min): {}",
-                    minutos, link);
+            // El enlace permite cambiar la contraseña: no se escribe en los logs de Render,
+            // donde lo podría ver cualquiera con acceso a ellos (PS-11 / PS-12).
+            if (mostrarEnlaceEnLogs) {
+                log.warn("[SOLO PRUEBAS LOCALES] Correo no configurado. Enlace de recuperación (válido {} min): {}",
+                        minutos, link);
+            } else {
+                log.warn("BREVO_API_KEY o MAIL_FROM_EMAIL no configuradas: no se envió el correo de recuperación.");
+            }
             return;
         }
 
