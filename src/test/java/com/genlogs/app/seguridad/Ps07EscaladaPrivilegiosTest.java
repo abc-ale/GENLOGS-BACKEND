@@ -16,7 +16,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,9 +69,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * seguridad real; el rol de cada usuario lo devuelve CustomUserDetailsService
  * (simulado), como si viniera de la tabla usuario.
  *
- * Hallazgo (@Disabled): un usuario bloqueado o desactivado DESPUÉS de iniciar
- * sesión sigue usando su token hasta que vence (24 h), porque el filtro JWT no
- * revisa si la cuenta está bloqueada o inactiva.
+ * Cuenta bloqueada o inactiva (corregido en fix/be-token-usuario-bloqueado): si un
+ * administrador bloquea o desactiva una cuenta DESPUÉS de que el usuario inició
+ * sesión, su token deja de servir de inmediato (401) en lugar de seguir activo
+ * hasta que vence (24 h).
  */
 @WebMvcTest(
         controllers = UsuarioController.class,
@@ -238,23 +238,46 @@ class Ps07EscaladaPrivilegiosTest {
     }
 
     // ------------------------------------------------------------------
-    // Hallazgo
+    // 4. Cuenta bloqueada o desactivada (corregido en fix/be-token-usuario-bloqueado)
     // ------------------------------------------------------------------
 
     @Test
-    @Disabled("HALLAZGO PS-07: el filtro JWT no revisa si la cuenta está bloqueada o inactiva; el token sigue "
-            + "sirviendo hasta que vence (24 h). Corregir en fix/be-token-usuario-bloqueado y quitar @Disabled.")
-    @DisplayName("PS-07.7 Un usuario bloqueado o desactivado después de iniciar sesión pierde el acceso")
+    @DisplayName("PS-07.7 Un usuario bloqueado o desactivado después de iniciar sesión pierde el acceso (401)")
     void usuarioBloqueadoPierdeElAcceso() throws Exception {
         String tokenDeAntes = token("jefe1");
 
+        // Control: con la cuenta activa, el mismo token funciona.
+        mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenDeAntes))
+                .andExpect(status().isOk());
+
+        // El administrador lo bloquea: el token de antes deja de servir.
         when(userDetailsService.loadUserByUsername("jefe1"))
                 .thenReturn(deLaBase("jefe1", Roles.JEFE_ADMINISTRATIVO, true, false));
         mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenDeAntes))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
+        // El administrador lo desactiva: tampoco sirve.
         when(userDetailsService.loadUserByUsername("jefe1"))
                 .thenReturn(deLaBase("jefe1", Roles.JEFE_ADMINISTRATIVO, false, true));
+        mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenDeAntes))
+                .andExpect(status().isUnauthorized());
+
+        verify(usuarioService, org.mockito.Mockito.times(1)).listarTodos();
+    }
+
+    @Test
+    @DisplayName("PS-07.8 Al desbloquearlo, el usuario vuelve a tener acceso con su sesión")
+    void usuarioDesbloqueadoRecuperaElAcceso() throws Exception {
+        String tokenDeAntes = token("asesor1");
+
+        when(userDetailsService.loadUserByUsername("asesor1"))
+                .thenReturn(deLaBase("asesor1", Roles.ASESOR_COMERCIAL, true, false));
+        mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenDeAntes))
+                .andExpect(status().isUnauthorized());
+
+        when(userDetailsService.loadUserByUsername("asesor1"))
+                .thenReturn(deLaBase("asesor1", Roles.ASESOR_COMERCIAL, false, false));
+        // Ya autenticado de nuevo; /api/usuarios sigue siendo solo del Jefe, por eso 403 (no 401).
         mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenDeAntes))
                 .andExpect(status().isForbidden());
     }

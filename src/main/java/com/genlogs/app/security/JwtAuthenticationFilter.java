@@ -60,7 +60,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-                if (jwtUtil.esTokenValido(token, userDetails)) {
+                // La cuenta se revisa en cada petición (PS-07.7): si un administrador la bloqueó
+                // o la desactivó después del login, su token deja de servir de inmediato y el
+                // usuario recibe 401 en lugar de seguir trabajando hasta que el token venza.
+                if (!userDetails.isAccountNonLocked() || !userDetails.isEnabled()) {
+                    log.warn("Token rechazado en {} {}: la cuenta '{}' está bloqueada o inactiva",
+                            request.getMethod(), request.getRequestURI(), username);
+                } else if (jwtUtil.esTokenValido(token, userDetails)) {
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
