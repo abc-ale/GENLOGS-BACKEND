@@ -280,12 +280,36 @@ class Ps08InyeccionSqlTest {
 
     @Test
     @WithMockUser(roles = "ASESOR_COMERCIAL")
-    @DisplayName("PS-08.7 Un sortDir con SQL inyectado no llega a consultar la base")
+    @DisplayName("PS-08.7 Un sortDir con SQL inyectado responde 400 y no llega a consultar la base")
     void direccionDeOrdenConInyeccion() throws Exception {
-        int estado = mockMvc.perform(get("/api/cotizaciones").param("sortDir", "DESC; DROP TABLE cotizacion"))
-                .andReturn().getResponse().getStatus();
+        mockMvc.perform(get("/api/cotizaciones").param("sortDir", "DESC; DROP TABLE cotizacion"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("El orden debe ser ASC o DESC."));
 
-        assertThat(estado).as("no debe responder como si la consulta fuera válida").isNotEqualTo(200);
         verify(cotizacionService, never()).listar(any(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "ASESOR_COMERCIAL")
+    @DisplayName("PS-08.8 Un sortBy con SQL inyectado responde 400 y no llega a consultar la base")
+    void campoDeOrdenConInyeccion() throws Exception {
+        for (String ataque : new String[] {"fechaCotizacion, (SELECT 1)", "fechaCotizacion--", "1=1",
+                "(SELECT password_hash FROM usuario)"}) {
+            mockMvc.perform(get("/api/cotizaciones").param("sortBy", ataque))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("El campo de ordenamiento no es válido."));
+        }
+        verify(cotizacionService, never()).listar(any(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "ASESOR_COMERCIAL")
+    @DisplayName("PS-08.9 Control: un ordenamiento válido sí consulta (asc y desc, en minúsculas o mayúsculas)")
+    void ordenamientoValido() throws Exception {
+        for (String dir : new String[] {"ASC", "desc"}) {
+            mockMvc.perform(get("/api/cotizaciones").param("sortBy", "fechaCotizacion").param("sortDir", dir))
+                    .andExpect(status().isOk());
+        }
+        verify(cotizacionService, org.mockito.Mockito.times(2)).listar(any(), any(), any(), any(Pageable.class));
     }
 }
