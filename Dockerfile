@@ -16,7 +16,15 @@ RUN ./mvnw clean package -DskipTests -B
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 
-COPY --from=build /app/target/*.jar app.jar
+# La aplicación no corre como root: si alguien lograra ejecutar código en el
+# contenedor, no tendría permisos de administrador. La carpeta uploads/ es del
+# usuario "genlogs" para que pueda guardar imágenes y adjuntos.
+RUN groupadd --system genlogs && useradd --system --gid genlogs --home-dir /app genlogs \
+    && mkdir -p /app/uploads && chown -R genlogs:genlogs /app
+
+COPY --from=build --chown=genlogs:genlogs /app/target/*.jar app.jar
+
+USER genlogs
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

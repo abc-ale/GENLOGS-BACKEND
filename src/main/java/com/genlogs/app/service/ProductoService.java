@@ -50,6 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -140,10 +141,34 @@ public class ProductoService {
         return toResponse(producto);
     }
 
+    /**
+     * Catálogo web público. Antes hacía 3 consultas por producto (características,
+     * imágenes y documentos) y con cientos de productos tardaba más de 40 s; ahora
+     * son 4 consultas en total, sin importar cuántos productos haya.
+     */
     @Transactional(readOnly = true)
     public List<ProductoResponse> listarVisiblesWeb() {
-        return productoRepository.findByStatusAndVisibleWeb("A", true).stream()
-                .map(this::toResponse)
+        List<Producto> productos = productoRepository.findVisiblesWebConRelaciones();
+        if (productos.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = productos.stream().map(Producto::getIdProducto).toList();
+
+        Map<Long, List<ProductoCaracteristica>> caracteristicas =
+                productoCaracteristicaRepository.findActivasDeProductos(ids, "A").stream()
+                        .collect(Collectors.groupingBy(pc -> pc.getProducto().getIdProducto()));
+        Map<Long, List<ProductoImagen>> imagenes =
+                productoImagenRepository.findByProducto_IdProductoInAndStatus(ids, "A").stream()
+                        .collect(Collectors.groupingBy(i -> i.getProducto().getIdProducto()));
+        Map<Long, List<DocumentoProducto>> documentos =
+                documentoProductoRepository.findByProducto_IdProductoInAndStatus(ids, "A").stream()
+                        .collect(Collectors.groupingBy(d -> d.getProducto().getIdProducto()));
+
+        return productos.stream()
+                .map(p -> armarResponse(p,
+                        caracteristicas.getOrDefault(p.getIdProducto(), List.of()),
+                        imagenes.getOrDefault(p.getIdProducto(), List.of()),
+                        documentos.getOrDefault(p.getIdProducto(), List.of())))
                 .collect(Collectors.toList());
     }
 
@@ -452,9 +477,21 @@ public class ProductoService {
 
     private ProductoResponse toResponse(Producto producto) {
         Long idProducto = producto.getIdProducto();
+        return armarResponse(producto,
+                productoCaracteristicaRepository.findByProducto_IdProductoAndStatus(idProducto, "A"),
+                productoImagenRepository.findByProducto_IdProductoAndStatus(idProducto, "A"),
+                documentoProductoRepository.findByProducto_IdProductoAndStatus(idProducto, "A"));
+    }
+
+    /** Arma la respuesta con las características, imágenes y documentos ya cargados. */
+    private ProductoResponse armarResponse(Producto producto,
+                                           List<ProductoCaracteristica> caracteristicasActivas,
+                                           List<ProductoImagen> imagenesActivas,
+                                           List<DocumentoProducto> documentosActivos) {
+        Long idProducto = producto.getIdProducto();
 
         List<ProductoResponse.CaracteristicaValorResponse> caracteristicas =
-                productoCaracteristicaRepository.findByProducto_IdProductoAndStatus(idProducto, "A")
+                caracteristicasActivas
                         .stream()
                         .map(pc -> ProductoResponse.CaracteristicaValorResponse.builder()
                                 .idCaracteristica(pc.getCaracteristica().getIdCaracteristica())
@@ -464,9 +501,6 @@ public class ProductoService {
                                 .valorCaracteristica(pc.getValorCaracteristica())
                                 .build())
                         .collect(Collectors.toList());
-
-        List<ProductoImagen> imagenesActivas =
-                productoImagenRepository.findByProducto_IdProductoAndStatus(idProducto, "A");
 
         List<ProductoResponse.ImagenResponse> imagenes = imagenesActivas.stream()
                 .map(i -> ProductoResponse.ImagenResponse.builder()
@@ -483,7 +517,7 @@ public class ProductoService {
                 .orElse(null);
 
         List<ProductoResponse.DocumentoResponse> documentos =
-                documentoProductoRepository.findByProducto_IdProductoAndStatus(idProducto, "A")
+                documentosActivos
                         .stream()
                         .map(d -> ProductoResponse.DocumentoResponse.builder()
                                 .idDocumento(d.getIdDocumento())

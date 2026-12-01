@@ -15,6 +15,14 @@ public interface ProductoRepository extends JpaRepository<Producto, Long>, JpaSp
 
     List<Producto> findByStatusAndVisibleWeb(String status, Boolean visibleWeb);
 
+    /**
+     * Catálogo web: los productos visibles junto con su categoría, marca y unidad en
+     * una sola consulta (antes cada producto disparaba consultas aparte).
+     */
+    @Query("SELECT p FROM Producto p JOIN FETCH p.categoriaProducto LEFT JOIN FETCH p.marca "
+            + "JOIN FETCH p.unidadMedida WHERE p.status = 'A' AND p.visibleWeb = true")
+    List<Producto> findVisiblesWebConRelaciones();
+
     List<Producto> findByCategoriaProducto_IdCategoriaProductoAndStatus(Integer idCategoriaProducto, String status);
 
     @Query("""
