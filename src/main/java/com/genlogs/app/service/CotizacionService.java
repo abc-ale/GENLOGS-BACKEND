@@ -422,6 +422,11 @@ public class CotizacionService {
                 .monedaCodigo(c.getMoneda().getCodigoMoneda() != null ? c.getMoneda().getCodigoMoneda().trim() : null)
                 .condicionPago(c.getCondicionPago().getNombreCondicion())
                 .observaciones(c.getObservaciones())
+                .idCliente(c.getCliente().getIdCliente())
+                .idContacto(c.getContacto() != null ? c.getContacto().getIdContacto() : null)
+                .idMoneda(c.getMoneda().getIdMoneda())
+                .idCondicionPago(c.getCondicionPago().getIdCondicionPago())
+                .idSectorEconomico(c.getSectorEconomico() != null ? c.getSectorEconomico().getIdSectorEconomico() : null)
                 .build();
     }
 
@@ -438,6 +443,7 @@ public class CotizacionService {
                 .precioUnitario(d.getPrecioUnitario())
                 .descuentoUnitario(d.getDescuentoUnitario())
                 .importeLinea(d.getImporteLinea())
+                .idUnidadMedida(d.getUnidadMedida().getIdUnidadMedida())
                 .build();
     }
 }

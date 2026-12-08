@@ -23,4 +23,6 @@ public class CotizacionDetalleResponse {
     private BigDecimal precioUnitario;
     private BigDecimal descuentoUnitario;
     private BigDecimal importeLinea;
+    /** Id de la unidad de medida, para cargar la línea en la pantalla de edición. */
+    private Integer idUnidadMedida;
 }
