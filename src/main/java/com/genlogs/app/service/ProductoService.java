@@ -60,8 +60,13 @@ public class ProductoService {
     private static final String CARPETA_IMAGENES   = "genlogs/productos/imagenes";
     private static final String CARPETA_DOCUMENTOS = "genlogs/productos/documentos";
 
-    /** Los productos se listan de menor a mayor: el más antiguo (código más bajo, PRD-00001) primero. */
-    static final Sort ORDEN_MENOR_A_MAYOR = Sort.by(Sort.Direction.ASC, "idProducto");
+    /**
+     * Los productos se listan por código de menor a mayor: PRD-00001, PRD-00002…
+     * Se ordena por el código y no por el id interno, porque el id no sigue el orden
+     * de los códigos (por ejemplo, PRD-00023 tiene el id 449). Como los códigos tienen
+     * ceros a la izquierda, el orden de texto coincide con el numérico.
+     */
+    static final Sort ORDEN_MENOR_A_MAYOR = Sort.by(Sort.Order.asc("codigoProducto"), Sort.Order.asc("idProducto"));
 
     /** Valores del parámetro "orden" del listado de Repuestos (selector "Ordenar por"). */
     public static final String ORDEN_POR_DEFECTO = "codigo-asc";
@@ -73,9 +78,9 @@ public class ProductoService {
     static Sort ordenDe(String orden) {
         String valor = orden == null ? "" : orden.trim().toLowerCase();
         return switch (valor) {
-            case "codigo-desc" -> Sort.by(Sort.Direction.DESC, "idProducto");
-            case "nombre-asc" -> Sort.by(Sort.Order.asc("nombreProducto"), Sort.Order.asc("idProducto"));
-            case "stock-desc" -> Sort.by(Sort.Order.desc("stock"), Sort.Order.asc("idProducto"));
+            case "codigo-desc" -> Sort.by(Sort.Order.desc("codigoProducto"), Sort.Order.desc("idProducto"));
+            case "nombre-asc" -> Sort.by(Sort.Order.asc("nombreProducto"), Sort.Order.asc("codigoProducto"));
+            case "stock-desc" -> Sort.by(Sort.Order.desc("stock"), Sort.Order.asc("codigoProducto"));
             default -> ORDEN_MENOR_A_MAYOR;
         };
     }
