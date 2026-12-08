@@ -236,7 +236,7 @@ class Ps08InyeccionSqlTest {
             org.springframework.data.domain.Sort orden =
                     org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                             com.genlogs.app.service.ProductoService.class, "ordenDe", ataque);
-            assertThat(orden.toString()).as(ataque).isEqualTo("idProducto: ASC");
+            assertThat(orden.toString()).as(ataque).isEqualTo("codigoProducto: ASC,idProducto: ASC");
         }
     }
 
