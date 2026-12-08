@@ -107,6 +107,7 @@ class Ps06PermisosContadorGeneralTest {
             POST   | /api/empresas-mineras                     | CU-06 registrar empresa minera: Asesor
             POST   | /api/servicios                            | CU-13 registrar servicio: Asesor
             POST   | /api/cotizaciones                         | CU-15 registrar cotización: Asesor
+            PUT    | /api/cotizaciones/1                       | CU-15 editar cotización: Asesor
             PATCH  | /api/cotizaciones/1/estado                | CU-16 cambiar estado de la cotización
             POST   | /api/cotizaciones/1/enviar                | CU-18 enviar cotización
             POST   | /api/cotizaciones/1/adjuntos              | CU-19 adjuntar archivo a la cotización
