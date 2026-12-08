@@ -60,6 +60,9 @@ public class ProductoService {
     private static final String CARPETA_IMAGENES   = "genlogs/productos/imagenes";
     private static final String CARPETA_DOCUMENTOS = "genlogs/productos/documentos";
 
+    /** Los productos se listan de menor a mayor: el más antiguo (código más bajo, PRD-00001) primero. */
+    static final Sort ORDEN_MENOR_A_MAYOR = Sort.by(Sort.Direction.ASC, "idProducto");
+
     private final ProductoRepository productoRepository;
     private final CategoriaProductoRepository categoriaProductoRepository;
     private final MarcaRepository marcaRepository;
@@ -200,7 +203,7 @@ public class ProductoService {
         int tamanioSeguro = Math.min(Math.max(size, 1), 100);
 
         Page<Producto> resultado = productoRepository.findAll(
-                spec, PageRequest.of(paginaSegura, tamanioSeguro, Sort.by("nombreProducto")));
+                spec, PageRequest.of(paginaSegura, tamanioSeguro, ORDEN_MENOR_A_MAYOR));
 
         List<ProductoResponse> contenido = resultado.getContent().stream()
                 .map(this::toResponse)

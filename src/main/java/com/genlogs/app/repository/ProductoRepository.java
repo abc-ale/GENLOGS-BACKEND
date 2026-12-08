@@ -17,10 +17,12 @@ public interface ProductoRepository extends JpaRepository<Producto, Long>, JpaSp
 
     /**
      * Catálogo web: los productos visibles junto con su categoría, marca y unidad en
-     * una sola consulta (antes cada producto disparaba consultas aparte).
+     * una sola consulta (antes cada producto disparaba consultas aparte), de menor a
+     * mayor (el más antiguo primero).
      */
     @Query("SELECT p FROM Producto p JOIN FETCH p.categoriaProducto LEFT JOIN FETCH p.marca "
-            + "JOIN FETCH p.unidadMedida WHERE p.status = 'A' AND p.visibleWeb = true")
+            + "JOIN FETCH p.unidadMedida WHERE p.status = 'A' AND p.visibleWeb = true "
+            + "ORDER BY p.idProducto ASC")
     List<Producto> findVisiblesWebConRelaciones();
 
     List<Producto> findByCategoriaProducto_IdCategoriaProductoAndStatus(Integer idCategoriaProducto, String status);
@@ -29,6 +31,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Long>, JpaSp
            SELECT p FROM Producto p
            WHERE p.status = 'A'
              AND LOWER(p.nombreProducto) LIKE LOWER(CONCAT('%', :texto, '%'))
+           ORDER BY p.idProducto ASC
            """)
     List<Producto> buscarPorNombre(String texto);
 }
