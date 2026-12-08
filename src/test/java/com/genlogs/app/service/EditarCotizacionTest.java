@@ -183,6 +183,37 @@ class EditarCotizacionTest {
     }
 
     @Test
+    @DisplayName("La respuesta trae los ids que la pantalla de edición necesita (cliente, moneda, condición)")
+    void respuestaConIds() {
+        CotizacionResponse respuesta = cotizacionService.buscarPorId(7L);
+
+        assertThat(respuesta.getIdCliente()).isEqualTo(10L);
+        assertThat(respuesta.getIdMoneda()).isEqualTo(1);
+        assertThat(respuesta.getIdCondicionPago()).isEqualTo(1);
+        assertThat(respuesta.getIdContacto()).isNull();
+        assertThat(respuesta.getIdSectorEconomico()).isNull();
+    }
+
+    @Test
+    @DisplayName("Cada línea trae el id de su unidad de medida")
+    void lineasConUnidad() {
+        UnidadMedida und = new UnidadMedida();
+        und.setIdUnidadMedida(4);
+        und.setNombreUnidad("Unidad");
+        CotizacionDetalle linea = new CotizacionDetalle();
+        linea.setUnidadMedida(und);
+        linea.setCantidad(BigDecimal.ONE);
+        when(cotizacionDetalleRepository.findByCotizacion(7L)).thenReturn(List.of(linea));
+
+        assertThat(cotizacionService.listarLineas(7L))
+                .singleElement()
+                .satisfies(l -> {
+                    assertThat(l.getIdUnidadMedida()).isEqualTo(4);
+                    assertThat(l.getUnidadMedida()).isEqualTo("Unidad");
+                });
+    }
+
+    @Test
     @DisplayName("En Borrador se edita: cambian cliente, moneda, condición, observaciones y líneas")
     @SuppressWarnings("unchecked")
     void editaEnBorrador() {
@@ -190,6 +221,9 @@ class EditarCotizacionTest {
                 linea(5L, null, "2", "150.00"), linea(5L, null, "1", "80.00"))));
 
         assertThat(respuesta.getClienteRazonSocial()).isEqualTo("Minera Nueva S.A.");
+        assertThat(respuesta.getIdCliente()).isEqualTo(20L);
+        assertThat(respuesta.getIdMoneda()).isEqualTo(2);
+        assertThat(respuesta.getIdCondicionPago()).isEqualTo(3);
         assertThat(cotizacion.getCliente()).isSameAs(clienteNuevo);
         assertThat(cotizacion.getMoneda()).isSameAs(usd);
         assertThat(cotizacion.getCondicionPago().getNombreCondicion()).isEqualTo("Crédito 30 días");

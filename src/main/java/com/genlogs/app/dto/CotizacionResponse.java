@@ -33,4 +33,10 @@ public class CotizacionResponse {
     private String monedaCodigo;   // código ISO (PEN, USD, EUR)
     private String condicionPago;
     private String observaciones;
+    // Ids para que el frontend pueda cargar la cotización en la pantalla de edición.
+    private Long idCliente;
+    private Long idContacto;
+    private Integer idMoneda;
+    private Integer idCondicionPago;
+    private Integer idSectorEconomico;
 }
