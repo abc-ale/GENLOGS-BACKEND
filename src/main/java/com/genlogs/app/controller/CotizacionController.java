@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -104,6 +105,17 @@ public class CotizacionController {
     @PostMapping
     public ResponseEntity<CotizacionResponse> crear(@Valid @RequestBody CotizacionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(cotizacionService.crear(request));
+    }
+
+    /**
+     * Edita una cotización en Borrador (cliente, contacto, moneda, condición, sector,
+     * observaciones y líneas). Solo el Asesor Comercial (SecurityConfig: escritura de
+     * /api/cotizaciones/**). Una cotización ya enviada responde 400.
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<CotizacionResponse> editar(
+            @PathVariable Long id, @Valid @RequestBody CotizacionRequest request) {
+        return ResponseEntity.ok(cotizacionService.editar(id, request));
     }
 
     @PatchMapping("/{id}/estado")

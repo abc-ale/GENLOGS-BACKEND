@@ -75,6 +75,9 @@ public class CotizacionService {
     private final AlmacenamientoArchivoService almacenamientoService;
     private final TasaIgvService tasaIgvService;
 
+    /** Única etapa en la que se puede editar una cotización: antes de enviarla al cliente. */
+    static final String ESTADO_BORRADOR = "BORRADOR";
+
     @Transactional(readOnly = true)
     public CotizacionResponse buscarPorId(Long idCotizacion) {
         return toResponse(obtenerOLanzar(idCotizacion));
@@ -201,6 +204,77 @@ public class CotizacionService {
         registrarSeguimiento(cotizacion, estadoBorrador, vendedor, "Cotización creada");
 
         return toResponse(cotizacion);
+    }
+
+    /**
+     * Edita una cotización: cliente, contacto, moneda, condición de pago, sector,
+     * observaciones y líneas. Solo mientras está en BORRADOR, es decir, antes de
+     * enviarla al cliente. La fecha, la validez y la tasa de IGV/IPM no cambian.
+     * Las líneas anteriores se reemplazan por las nuevas y el total se recalcula
+     * (vw_cotizacion_totales). Queda el registro "Cotización editada" en el seguimiento.
+     */
+    @Transactional
+    public CotizacionResponse editar(Long idCotizacion, CotizacionRequest request) {
+        Cotizacion cotizacion = obtenerOLanzar(idCotizacion);
+
+        if (!ESTADO_BORRADOR.equals(cotizacion.getEstadoCotizacion().getCodigoEstado())) {
+            throw new BusinessException("Solo se puede editar una cotización en Borrador. "
+                    + "Esta cotización está " + cotizacion.getEstadoCotizacion().getNombreEstado() + ".");
+        }
+
+        Cliente cliente = clienteRepository.findById(request.getIdCliente())
+                .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
+
+        ContactoTercero contacto = null;
+        if (request.getIdContacto() != null) {
+            contacto = contactoTerceroRepository.findById(request.getIdContacto())
+                    .orElseThrow(() -> new ResourceNotFoundException("Contacto no encontrado"));
+
+            if (!contacto.getTercero().getIdTercero().equals(cliente.getTercero().getIdTercero())) {
+                throw new BusinessException("El contacto no pertenece a este cliente");
+            }
+        }
+
+        Moneda moneda = monedaRepository.findById(request.getIdMoneda())
+                .orElseThrow(() -> new ResourceNotFoundException("Moneda no encontrada"));
+
+        CondicionPago condicionPago = condicionPagoRepository.findById(request.getIdCondicionPago())
+                .orElseThrow(() -> new ResourceNotFoundException("Condición de pago no encontrada"));
+
+        SectorEconomico sector = request.getIdSectorEconomico() != null
+                ? sectorEconomicoRepository.findById(request.getIdSectorEconomico())
+                        .orElseThrow(() -> new ResourceNotFoundException("Sector económico no encontrado"))
+                : cliente.getSectorEconomico();
+
+        Usuario usuario = usuarioActual();
+
+        // Primero se validan y arman todas las líneas nuevas: si alguna es inválida,
+        // no se toca nada de la cotización.
+        List<CotizacionDetalle> lineasNuevas = request.getLineas().stream()
+                .map(req -> construirLinea(cotizacion, req, usuario.getNombreUsuario()))
+                .toList();
+
+        cotizacion.setCliente(cliente);
+        cotizacion.setContacto(contacto);
+        cotizacion.setMoneda(moneda);
+        cotizacion.setCondicionPago(condicionPago);
+        cotizacion.setSectorEconomico(sector);
+        cotizacion.setObservaciones(request.getObservaciones());
+        cotizacion.setUserUpdate(usuario.getNombreUsuario());
+        cotizacion.setProcessUpdate("EDICION_COTIZACION");
+        cotizacion.setDateUpdate(LocalDateTime.now());
+        Cotizacion guardada = cotizacionRepository.save(cotizacion);
+
+        // Las líneas anteriores se reemplazan por las nuevas. Una cotización en Borrador
+        // todavía no tiene orden de compra ni factura que dependan de sus líneas.
+        cotizacionDetalleRepository.deleteAll(cotizacionDetalleRepository.findByCotizacion(idCotizacion));
+        cotizacionDetalleRepository.flush();
+        cotizacionDetalleRepository.saveAll(lineasNuevas);
+        cotizacionDetalleRepository.flush();
+
+        registrarSeguimiento(guardada, guardada.getEstadoCotizacion(), usuario, "Cotización editada");
+
+        return toResponse(guardada);
     }
 
     @Transactional

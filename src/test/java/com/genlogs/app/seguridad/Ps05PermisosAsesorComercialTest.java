@@ -85,6 +85,7 @@ class Ps05PermisosAsesorComercialTest {
             PUT    | /api/servicios/1                          | CU-13 editar servicio
             GET    | /api/cotizaciones                         | CU-15 consultar cotizaciones
             POST   | /api/cotizaciones                         | CU-15 registrar cotización
+            PUT    | /api/cotizaciones/1                       | CU-15 editar cotización en Borrador
             PATCH  | /api/cotizaciones/1/estado                | CU-16 cambiar estado de la cotización
             POST   | /api/cotizaciones/1/enviar                | CU-18 enviar cotización
             POST   | /api/cotizaciones/1/adjuntos              | CU-19 adjuntar archivo
