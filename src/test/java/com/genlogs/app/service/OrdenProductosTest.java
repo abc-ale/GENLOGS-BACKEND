@@ -5,6 +5,8 @@ import com.genlogs.app.repository.ProductoRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -21,9 +23,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Los productos se muestran de menor a mayor: el más antiguo (id y código más
- * bajos, PRD-00001) primero y el más reciente al final, en Repuestos (panel
- * interno), en el buscador y en el catálogo público.
+ * Orden de los productos.
+ *  - Por defecto, de menor a mayor: el más antiguo (PRD-00001) primero, en Repuestos,
+ *    el buscador y el catálogo público.
+ *  - En Repuestos, el selector "Ordenar por" puede pedir: codigo-asc (menor a mayor),
+ *    codigo-desc (mayor a menor), nombre-asc (A-Z) o stock-desc (más stock primero).
  */
 @ExtendWith(MockitoExtension.class)
 class OrdenProductosTest {
@@ -32,21 +36,38 @@ class OrdenProductosTest {
 
     @InjectMocks private ProductoService productoService;
 
-    @Test
-    @DisplayName("Repuestos: el listado paginado se ordena de menor a mayor (PRD-00001 primero)")
     @SuppressWarnings("unchecked")
-    void listadoPaginadoDeMenorAMayor() {
+    private Sort ordenUsado(String orden) {
         when(productoRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
-
-        productoService.listarPaginado(null, null, null, null, 0, 12);
-
+        if (orden == null) {
+            productoService.listarPaginado(null, null, null, null, 0, 12);
+        } else {
+            productoService.listarPaginado(null, null, null, null, 0, 12, orden);
+        }
         ArgumentCaptor<Pageable> pagina = ArgumentCaptor.forClass(Pageable.class);
         verify(productoRepository).findAll(any(Specification.class), pagina.capture());
-        Sort.Order orden = pagina.getValue().getSort().getOrderFor("idProducto");
-        assertThat(orden).isNotNull();
-        assertThat(orden.getDirection()).isEqualTo(Sort.Direction.ASC);
-        assertThat(pagina.getValue().getSort().getOrderFor("nombreProducto"))
-                .as("ya no se ordena por nombre").isNull();
+        return pagina.getValue().getSort();
+    }
+
+    @Test
+    @DisplayName("Repuestos: sin elegir orden, los productos van de menor a mayor (PRD-00001 primero)")
+    void porDefectoDeMenorAMayor() {
+        assertThat(ordenUsado(null).toString()).isEqualTo("idProducto: ASC");
+    }
+
+    @ParameterizedTest(name = "orden={0} → {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            codigo-asc  | idProducto: ASC
+            codigo-desc | idProducto: DESC
+            nombre-asc  | nombreProducto: ASC,idProducto: ASC
+            stock-desc  | stock: DESC,idProducto: ASC
+            STOCK-DESC  | stock: DESC,idProducto: ASC
+            desconocido | idProducto: ASC
+            ''          | idProducto: ASC
+            """)
+    @DisplayName("Repuestos: cada opción del selector \"Ordenar por\" usa su orden")
+    void opcionesDelSelector(String orden, String esperado) {
+        assertThat(ordenUsado(orden).toString()).isEqualTo(esperado);
     }
 
     @Test
@@ -63,11 +84,10 @@ class OrdenProductosTest {
     }
 
     @Test
-    @DisplayName("El orden usa el id del producto, que crece con cada producto nuevo")
-    void ordenPorId() {
-        assertThat(ProductoService.ORDEN_MENOR_A_MAYOR.getOrderFor("idProducto").getDirection())
-                .isEqualTo(Sort.Direction.ASC);
+    @DisplayName("Los campos usados para ordenar existen en la entidad Producto")
+    void camposDeOrdenExisten() {
         assertThat(Producto.class.getDeclaredFields())
-                .anyMatch(f -> f.getName().equals("idProducto"));
+                .extracting(java.lang.reflect.Field::getName)
+                .contains("idProducto", "nombreProducto", "stock");
     }
 }

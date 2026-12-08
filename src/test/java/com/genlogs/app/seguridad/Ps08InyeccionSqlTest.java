@@ -224,7 +224,19 @@ class Ps08InyeccionSqlTest {
 
             mockMvc.perform(get("/api/productos").param("nombre", ataque).param("codigo", ataque))
                     .andExpect(status().isOk());
-            verify(productoService).listarPaginado(eq(ataque), eq(ataque), any(), any(), eq(0), eq(12));
+            verify(productoService).listarPaginado(eq(ataque), eq(ataque), any(), any(), eq(0), eq(12),
+                    eq("codigo-asc"));
+        }
+    }
+
+    @Test
+    @DisplayName("PS-08.4b El selector de orden de productos no deja meter SQL: un valor desconocido usa el orden por defecto")
+    void ordenDeProductosConInyeccion() throws Exception {
+        for (String ataque : ATAQUES) {
+            org.springframework.data.domain.Sort orden =
+                    org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                            com.genlogs.app.service.ProductoService.class, "ordenDe", ataque);
+            assertThat(orden.toString()).as(ataque).isEqualTo("idProducto: ASC");
         }
     }
 
