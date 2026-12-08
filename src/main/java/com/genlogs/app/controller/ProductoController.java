@@ -46,7 +46,10 @@ public class ProductoController {
         return ResponseEntity.ok(productoService.buscarPorCodigo(codigoProducto));
     }
 
-    /** Listado del panel interno: paginado y con filtros opcionales. */
+    /**
+     * Listado del panel interno: paginado, con filtros opcionales y orden.
+     * orden: codigo-asc (por defecto, de menor a mayor), codigo-desc, nombre-asc o stock-desc.
+     */
     @GetMapping
     public ResponseEntity<PageResponseDto<ProductoResponse>> listar(
             @RequestParam(required = false) String nombre,
@@ -54,9 +57,10 @@ public class ProductoController {
             @RequestParam(required = false) Integer idCategoriaProducto,
             @RequestParam(required = false) Integer idMarca,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "12") int size) {
+            @RequestParam(defaultValue = "12") int size,
+            @RequestParam(defaultValue = ProductoService.ORDEN_POR_DEFECTO) String orden) {
         return ResponseEntity.ok(productoService.listarPaginado(
-                nombre, codigo, idCategoriaProducto, idMarca, page, size));
+                nombre, codigo, idCategoriaProducto, idMarca, page, size, orden));
     }
 
     /** Catálogo web público: solo productos activos y visibles. */

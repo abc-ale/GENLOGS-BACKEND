@@ -63,6 +63,23 @@ public class ProductoService {
     /** Los productos se listan de menor a mayor: el más antiguo (código más bajo, PRD-00001) primero. */
     static final Sort ORDEN_MENOR_A_MAYOR = Sort.by(Sort.Direction.ASC, "idProducto");
 
+    /** Valores del parámetro "orden" del listado de Repuestos (selector "Ordenar por"). */
+    public static final String ORDEN_POR_DEFECTO = "codigo-asc";
+
+    /**
+     * Traduce el valor del selector a un orden. Un valor desconocido usa el orden por
+     * defecto (de menor a mayor); así nunca llega a la consulta un campo elegido por el usuario.
+     */
+    static Sort ordenDe(String orden) {
+        String valor = orden == null ? "" : orden.trim().toLowerCase();
+        return switch (valor) {
+            case "codigo-desc" -> Sort.by(Sort.Direction.DESC, "idProducto");
+            case "nombre-asc" -> Sort.by(Sort.Order.asc("nombreProducto"), Sort.Order.asc("idProducto"));
+            case "stock-desc" -> Sort.by(Sort.Order.desc("stock"), Sort.Order.asc("idProducto"));
+            default -> ORDEN_MENOR_A_MAYOR;
+        };
+    }
+
     private final ProductoRepository productoRepository;
     private final CategoriaProductoRepository categoriaProductoRepository;
     private final MarcaRepository marcaRepository;
@@ -180,6 +197,13 @@ public class ProductoService {
     public PageResponseDto<ProductoResponse> listarPaginado(String nombre, String codigo,
                                                             Integer idCategoria, Integer idMarca,
                                                             int page, int size) {
+        return listarPaginado(nombre, codigo, idCategoria, idMarca, page, size, ORDEN_POR_DEFECTO);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponseDto<ProductoResponse> listarPaginado(String nombre, String codigo,
+                                                            Integer idCategoria, Integer idMarca,
+                                                            int page, int size, String orden) {
         Specification<Producto> spec = (root, query, cb) -> cb.equal(root.get("status"), "A");
 
         if (nombre != null && !nombre.isBlank()) {
@@ -203,7 +227,7 @@ public class ProductoService {
         int tamanioSeguro = Math.min(Math.max(size, 1), 100);
 
         Page<Producto> resultado = productoRepository.findAll(
-                spec, PageRequest.of(paginaSegura, tamanioSeguro, ORDEN_MENOR_A_MAYOR));
+                spec, PageRequest.of(paginaSegura, tamanioSeguro, ordenDe(orden)));
 
         List<ProductoResponse> contenido = resultado.getContent().stream()
                 .map(this::toResponse)
