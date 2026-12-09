@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/productos")
@@ -34,6 +35,12 @@ public class ProductoController {
     public ResponseEntity<ProductoResponse> actualizar(@PathVariable Long idProducto,
                                                          @Valid @RequestBody ProductoRequest request) {
         return ResponseEntity.ok(productoService.actualizar(idProducto, request));
+    }
+
+    /** Código que recibirá el próximo producto nuevo (se muestra en el formulario). */
+    @GetMapping("/siguiente-codigo")
+    public ResponseEntity<Map<String, String>> siguienteCodigo() {
+        return ResponseEntity.ok(Map.of("codigoProducto", productoService.siguienteCodigo()));
     }
 
     @GetMapping("/{idProducto}")

@@ -13,6 +13,10 @@ public interface ProductoRepository extends JpaRepository<Producto, Long>, JpaSp
 
     Optional<Producto> findByCodigoProducto(String codigoProducto);
 
+    /** Códigos con el formato automático (PRD-…), para calcular el siguiente. */
+    @Query("SELECT p.codigoProducto FROM Producto p WHERE p.codigoProducto LIKE 'PRD-%'")
+    List<String> findCodigosAutomaticos();
+
     List<Producto> findByStatusAndVisibleWeb(String status, Boolean visibleWeb);
 
     /**
