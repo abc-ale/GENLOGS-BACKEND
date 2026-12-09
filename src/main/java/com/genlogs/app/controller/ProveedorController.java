@@ -24,6 +24,17 @@ public class ProveedorController {
         return ResponseEntity.status(HttpStatus.CREATED).body(proveedor);
     }
 
+    /**
+     * Edita un proveedor (CU-08): razón social, distrito, dirección, teléfono y correo.
+     * El tipo y número de documento no se cambian. Solo el Jefe Administrativo
+     * (regla de escritura de /api/proveedores/** en SecurityConfig).
+     */
+    @PutMapping("/{idProveedor}")
+    public ResponseEntity<ProveedorResponse> actualizar(@PathVariable Long idProveedor,
+                                                        @Valid @RequestBody ProveedorRequest request) {
+        return ResponseEntity.ok(proveedorService.actualizar(idProveedor, request));
+    }
+
     @GetMapping("/{idProveedor}")
     public ResponseEntity<ProveedorResponse> buscarPorId(@PathVariable Long idProveedor) {
         return ResponseEntity.ok(proveedorService.buscarPorId(idProveedor));
