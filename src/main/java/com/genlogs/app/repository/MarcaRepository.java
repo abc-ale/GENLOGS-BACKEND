@@ -11,4 +11,7 @@ public interface MarcaRepository extends JpaRepository<Marca, Integer> {
     List<Marca> findByStatus(String status);
 
     List<Marca> findByPais_IdPaisAndStatus(Integer idPais, String status);
+
+    /** El nombre de la marca es único (sin importar mayúsculas). */
+    boolean existsByNombreMarcaIgnoreCase(String nombreMarca);
 }

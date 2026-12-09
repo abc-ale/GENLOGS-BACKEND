@@ -21,7 +21,10 @@ public class ProductoRequest {
     @NotNull(message = "Debe indicar la unidad de medida")
     private Integer idUnidadMedida;
 
-    @NotBlank(message = "El código del producto es obligatorio")
+    /**
+     * Opcional al crear: si viene vacío, el backend asigna el siguiente código
+     * (PRD-00001, PRD-00002…). Al editar, vacío conserva el código actual.
+     */
     @Size(max = 30)
     private String codigoProducto;
 

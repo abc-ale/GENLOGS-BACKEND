@@ -51,6 +51,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -106,6 +108,9 @@ public class ProductoService {
 
     @Transactional
     public ProductoResponse registrar(ProductoRequest request) {
+        // Sin código: se asigna el siguiente automáticamente (PRD-00431).
+        request.setCodigoProducto(esVacio(request.getCodigoProducto())
+                ? siguienteCodigo() : request.getCodigoProducto().trim());
         if (productoRepository.findByCodigoProducto(request.getCodigoProducto()).isPresent()) {
             throw new BusinessException("Ya existe un producto con el código " + request.getCodigoProducto());
         }
@@ -131,6 +136,9 @@ public class ProductoService {
     @Transactional
     public ProductoResponse actualizar(Long idProducto, ProductoRequest request) {
         Producto producto = buscarProductoActivo(idProducto);
+        // Vacío = conservar el código actual.
+        request.setCodigoProducto(esVacio(request.getCodigoProducto())
+                ? producto.getCodigoProducto() : request.getCodigoProducto().trim());
 
         productoRepository.findByCodigoProducto(request.getCodigoProducto())
                 .filter(otro -> !otro.getIdProducto().equals(idProducto))
@@ -151,6 +159,30 @@ public class ProductoService {
         producto.setProcessUpdate("ACTUALIZA_PRODUCTO");
 
         return toResponse(productoRepository.save(producto));
+    }
+
+    /** Prefijo de los códigos automáticos: PRD-00001. */
+    static final String PREFIJO_CODIGO = "PRD-";
+    private static final Pattern CODIGO_AUTOMATICO = Pattern.compile("^PRD-(\\d{1,15})$");
+
+    /**
+     * Siguiente código libre: el número más alto de los códigos PRD-##### más uno,
+     * con 5 dígitos (PRD-00431). Los códigos con otro formato no se tienen en cuenta.
+     */
+    @Transactional(readOnly = true)
+    public String siguienteCodigo() {
+        long mayor = 0;
+        for (String codigo : productoRepository.findCodigosAutomaticos()) {
+            Matcher m = CODIGO_AUTOMATICO.matcher(codigo == null ? "" : codigo.trim());
+            if (m.matches()) {
+                mayor = Math.max(mayor, Long.parseLong(m.group(1)));
+            }
+        }
+        return String.format("%s%05d", PREFIJO_CODIGO, mayor + 1);
+    }
+
+    private static boolean esVacio(String texto) {
+        return texto == null || texto.isBlank();
     }
 
     @Transactional(readOnly = true)
